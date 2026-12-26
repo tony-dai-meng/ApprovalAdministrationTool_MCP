@@ -86,16 +86,20 @@ server marks them as data, but be careful which other tools you let the assistan
 
 ## Signing in to Microsoft
 
-The assistant gives you a code to enter on Microsoft's page. Reading takes one sign-in, to Dataverse. The first action takes a
-second one. Both are kept in memory only, so you sign in again each time your AI app starts the server. Only enter a code
-you have just asked for.
+The assistant gives you a code to enter on Microsoft's page. The sign-in is kept in memory only, so you sign in again each
+time your AI app starts the server. Only enter a code you have just asked for.
 
-- For Dataverse it signs in as the public app Microsoft provides for samples. For the actions it signs in as Microsoft's own
-  Teams app and uses the Approvals service Teams uses. **That is not a documented, supported way in**, so Microsoft or your
+With `--actions`, one sign-in is used for everything if Microsoft allows it. If it does not let the app used for the actions
+read Dataverse, you are asked for a second one. To be sure of a single sign-in, use your own app registration with all the
+permissions below as `--client-id`.
+
+- To only read, it signs in as the public app Microsoft provides for Dataverse samples. For the actions it signs in as
+  Microsoft's own Teams app and uses the Approvals service Teams uses. **That is not a documented, supported way in**, so Microsoft or your
   tenant can block it.
 - If Entra ID refuses either app, use your own app registration. It needs "Allow public client flows" set to Yes, and:
   - `--dataverse-client-id`: Dataverse's `user_impersonation`
-  - `--client-id`: the Approvals API's delegated permission, and Microsoft Graph's `Mail.Send` and `User.ReadBasic.All`
+  - `--client-id`: the Approvals API's delegated permission, and Microsoft Graph's `Mail.Send` and `User.ReadBasic.All`.
+    Add Dataverse's `user_impersonation` for a single sign-in
 - If your organisation blocks signing in with a code (many do), this server will not work.
 - Government and China clouds are not supported.
 

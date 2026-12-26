@@ -9,7 +9,7 @@ const HELP = `Power Automate approvals, as an MCP server over stdio.
   --url <address>               The environment, such as https://yourorg.crm.dynamics.com
   --actions                     Also offer the tools that respond, reassign, cancel and remind
   --trust-client-prompts        Act without a confirmation in apps that cannot show one
-  --client-id <id>              Your own app registration, for the actions
+  --client-id <id>              Your own app registration, for the actions (and Dataverse, if it may)
   --dataverse-client-id <id>    Your own app registration, for Dataverse
   --sample                      Made-up approvals, without signing in
   --help`
@@ -25,10 +25,15 @@ try {
   if (values.help) console.error(HELP)
   else {
     if (!values.sample && !values.url) throw new Error('Say which environment with --url, or use --sample for made-up approvals.')
+    const actions = values.actions ?? false
     const backend = values.sample ? sampleBackend()
-      : liveBackend(environmentUrl(values.url!), clientId('client-id', values['client-id']), clientId('dataverse-client-id', values['dataverse-client-id']))
-    const session = new Session(backend)
-    const create = serverFactory(session, { actions: values.actions ?? false, trustClientPrompts: values['trust-client-prompts'] ?? false })
+      : liveBackend(environmentUrl(values.url!), {
+        clientId: clientId('client-id', values['client-id']),
+        dataverseClientId: clientId('dataverse-client-id', values['dataverse-client-id']),
+        shareSignIn: actions,
+      })
+    const session = new Session(backend, actions)
+    const create = serverFactory(session, { actions, trustClientPrompts: values['trust-client-prompts'] ?? false })
     const handle = serveStdio(create, { onerror: (error) => console.error(error.message) })
     const close = () => {
       session.close()

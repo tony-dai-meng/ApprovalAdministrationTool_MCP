@@ -24,7 +24,11 @@ export interface Backend {
   lock: Lock
 }
 
-export function liveBackend(url: string, clientId = '', dataverseClientId = ''): Backend {
+/**
+ * @param shareSignIn Use the sign-in for the actions for Dataverse too, so there is only one. Microsoft decides whether
+ * that app may: if not, Dataverse gets its own sign-in.
+ */
+export function liveBackend(url: string, { clientId = '', dataverseClientId = '', shareSignIn = false } = {}): Backend {
   const accounts = new Map<string, Promise<Account>>()
   const account = (client: string) => {
     let found = accounts.get(client)
@@ -35,7 +39,13 @@ export function liveBackend(url: string, clientId = '', dataverseClientId = ''):
     }
     return found
   }
-  const dataverse = () => account(dataverseClientId || DATAVERSE_CLIENT)
+  const microsoft = () => account(clientId)
+  const dataverse = async () => {
+    const own = await account(dataverseClientId || DATAVERSE_CLIENT)
+    if (!shareSignIn || await own.canCall(url)) return own
+    const shared = await microsoft()
+    return await shared.canCall(url) ? shared : own
+  }
   const calls: Account = {
     user: null,
     canCall: async (resource) => (await dataverse()).canCall(resource),
@@ -44,7 +54,7 @@ export function liveBackend(url: string, clientId = '', dataverseClientId = ''):
   }
   // In the home folder: %APPDATA% can be a private copy for each app that starts this server.
   const folder = join(homedir(), '.pa-approval-admin-mcp')
-  return { url, api: new WebApi(calls, url), dataverse, microsoft: () => account(clientId), store: fileStore(folder), lock: fileLock(folder) }
+  return { url, api: new WebApi(calls, url), dataverse, microsoft, store: fileStore(folder), lock: fileLock(folder) }
 }
 
 /** Made-up approvals, already signed in. Nothing leaves this computer. */
@@ -72,7 +82,8 @@ export class Session {
   private readonly pending = new Map<Service, Pending>()
   private readonly problems = new Map<Service, string>()
 
-  constructor(readonly backend: Backend) {
+  /** @param actions Whether the actions are on: their sign-in is then asked for first, as it may do for everything. */
+  constructor(readonly backend: Backend, private readonly actions = false) {
     this.journal = new Journal(backend.store, backend.url)
   }
 
@@ -116,8 +127,14 @@ export class Session {
   async need(service: Service): Promise<Account> {
     const account = await this.account(service)
     if (await account.canCall(this.resource(service))) return account
-    throw new Error(`This needs a Microsoft sign-in for ${service}: ${await this.state(service)}. `
-      + `Call sign_in with service "${service}", give the user the code and the address, and try again once they have signed in.`)
+    let ask = service
+    let why = ''
+    if (service === 'dataverse' && this.actions) {
+      if (!(await (await this.account('approvals')).canCall(APPROVALS))) ask = 'approvals'
+      else why = 'Microsoft does not let the sign-in for the actions read Dataverse, so one more is needed. '
+    }
+    throw new Error(`${why}This needs a Microsoft sign-in for ${ask}: ${await this.state(ask)}. `
+      + `Call sign_in with service "${ask}", give the user the code and the address, and try again once they have signed in.`)
   }
 
   async reading(): Promise<DataverseApi> {

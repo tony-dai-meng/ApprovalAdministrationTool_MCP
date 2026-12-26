@@ -21,9 +21,8 @@ export function addReadTools(server: McpServer, session: Session, actions: boole
     title: 'Sign in to Microsoft',
     description: 'Starts a Microsoft sign-in and returns a code and an address. Show both to the user, who enters the code on that page; '
       + 'never ask for a password. It finishes by itself: use connection_status to see whether it has. '
-      + 'Service "dataverse" is needed for everything'
-      + (actions ? '; "approvals" also, to respond, reassign or cancel; "mail" also, to send reminders.' : '.'),
-    inputSchema: z.object({ service: actions ? z.enum(['dataverse', 'approvals', 'mail']) : z.enum(['dataverse']) }),
+      + (actions ? 'Start with "approvals", which may do for everything. Use "dataverse" or "mail" only when another tool says it is needed.' : ''),
+    inputSchema: z.object({ service: actions ? z.enum(['approvals', 'dataverse', 'mail']).default('approvals') : z.enum(['dataverse']).default('dataverse') }),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, async ({ service }) => {
     const code = await session.signIn(service)
